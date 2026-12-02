@@ -5,12 +5,23 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
 import org.lwjgl.glfw.GLFW;
 
 public class MaceSwapClient implements ClientModInitializer {
 
     public static volatile boolean enabled = true;
+    /** true while the mod itself holds a spear for a fist jab (so the mace hook stays out of the way) */
+    public static boolean spearSwapActive = false;
+
     private static KeyMapping toggleKey;
 
     @Override
@@ -29,6 +40,42 @@ public class MaceSwapClient implements ClientModInitializer {
                             Component.literal("Mace Swap: " + (enabled ? "ON" : "OFF")), true);
                 }
             }
+            spearChargeMaceHit(client);
         });
+    }
+
+    public static boolean isSpear(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_spear");
+    }
+
+    private static boolean hasMaceInHotbar(LocalPlayer p) {
+        for (int i = 0; i < 9; i++) {
+            if (p.getInventory().getItem(i).is(Items.MACE)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Holding a spear + holding right click (charge): as soon as an enemy is in
+     * mace reach and the attack bar is full, hit it with the mace and keep charging.
+     */
+    private static void spearChargeMaceHit(Minecraft mc) {
+        if (!enabled) return;
+        LocalPlayer p = mc.player;
+        if (p == null || mc.gameMode == null || p.isSpectator()) return;
+        if (!mc.options.keyUse.isDown() || !p.isUsingItem()) return;
+        if (!isSpear(p.getMainHandItem())) return;
+        if (!(mc.hitResult instanceof EntityHitResult hit)) return;
+
+        Entity target = hit.getEntity();
+        if (!target.isAlive() || !target.isAttackable()) return;
+        if (p.getAttackStrengthScale(0.0F) < 1.0F) return;               // attack bar must be full
+        if (p.getEyePosition().distanceToSqr(hit.getLocation()) > 9.0) return; // mace reach (3 blocks)
+        if (!hasMaceInHotbar(p)) return;
+
+        mc.gameMode.attack(p, target);          // MultiPlayerGameModeMixin swaps to mace and back
+        p.swing(InteractionHand.MAIN_HAND);
+        mc.gameMode.useItem(p, InteractionHand.MAIN_HAND); // resume the spear charge
     }
 }

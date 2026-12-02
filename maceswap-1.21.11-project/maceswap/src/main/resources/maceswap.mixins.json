@@ -2,6 +2,6 @@
   "required": true,
   "package": "com.example.maceswap.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["MultiPlayerGameModeMixin"],
+  "client": ["MultiPlayerGameModeMixin", "MinecraftMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -27,7 +27,7 @@ public abstract class MultiPlayerGameModeMixin {
     @Inject(method = "attack", at = @At("HEAD"))
     private void maceswap$swapIn(Player player, Entity target, CallbackInfo ci) {
         maceswap$prevSlot = -1;
-        if (!MaceSwapClient.enabled || player.isSpectator()) return;
+        if (!MaceSwapClient.enabled || MaceSwapClient.spearSwapActive || player.isSpectator()) return;
 
         Inventory inv = player.getInventory();
         int selected = inv.getSelectedSlot();
