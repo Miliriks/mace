@@ -22,6 +22,10 @@ public class MaceSwapClient implements ClientModInitializer {
     /** true while the mod itself holds a spear for a fist jab (so the mace hook stays out of the way) */
     public static boolean spearSwapActive = false;
 
+    /** Minimum ticks between two spear-charge mace hits (20 ticks = 1 second). Lower = faster. */
+    private static final int MIN_INTERVAL_TICKS = 6;
+    private static int hitCooldown = 0;
+
     private static KeyMapping toggleKey;
 
     @Override
@@ -61,7 +65,8 @@ public class MaceSwapClient implements ClientModInitializer {
      * mace reach and the attack bar is full, hit it with the mace and keep charging.
      */
     private static void spearChargeMaceHit(Minecraft mc) {
-        if (!enabled) return;
+        if (hitCooldown > 0) hitCooldown--;
+        if (!enabled || hitCooldown > 0) return;
         LocalPlayer p = mc.player;
         if (p == null || mc.gameMode == null || p.isSpectator()) return;
         if (!mc.options.keyUse.isDown() || !p.isUsingItem()) return;
@@ -70,10 +75,10 @@ public class MaceSwapClient implements ClientModInitializer {
 
         Entity target = hit.getEntity();
         if (!target.isAlive() || !target.isAttackable()) return;
-        if (p.getAttackStrengthScale(0.0F) < 1.0F) return;               // attack bar must be full
         if (p.getEyePosition().distanceToSqr(hit.getLocation()) > 9.0) return; // mace reach (3 blocks)
         if (!hasMaceInHotbar(p)) return;
 
+        hitCooldown = MIN_INTERVAL_TICKS;
         mc.gameMode.attack(p, target);          // MultiPlayerGameModeMixin swaps to mace and back
         p.swing(InteractionHand.MAIN_HAND);
         mc.gameMode.useItem(p, InteractionHand.MAIN_HAND); // resume the spear charge
