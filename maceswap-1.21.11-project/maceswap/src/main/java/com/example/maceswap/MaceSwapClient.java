@@ -25,6 +25,10 @@ public class MaceSwapClient implements ClientModInitializer {
     /** Minimum ticks between two spear-charge mace hits (20 ticks = 1 second). Lower = faster. */
     private static final int MIN_INTERVAL_TICKS = 6;
     private static int hitCooldown = 0;
+    /** Max distance (blocks) to the target at which the mod swaps and hits. Spear aim reaches ~5-6. */
+    private static final double MAX_REACH = 6.0;
+
+    private static boolean loadedShown = false;
 
     private static KeyMapping toggleKey;
 
@@ -43,6 +47,12 @@ public class MaceSwapClient implements ClientModInitializer {
                     client.player.displayClientMessage(
                             Component.literal("Mace Swap: " + (enabled ? "ON" : "OFF")), true);
                 }
+            }
+            if (client.player == null) {
+                loadedShown = false;
+            } else if (!loadedShown) {
+                loadedShown = true;
+                client.player.displayClientMessage(Component.literal("Mace Swap v1.3 loaded"), true);
             }
             spearChargeMaceHit(client);
         });
@@ -75,10 +85,11 @@ public class MaceSwapClient implements ClientModInitializer {
 
         Entity target = hit.getEntity();
         if (!target.isAlive() || !target.isAttackable()) return;
-        if (p.getEyePosition().distanceToSqr(hit.getLocation()) > 9.0) return; // mace reach (3 blocks)
+        if (p.getEyePosition().distanceToSqr(hit.getLocation()) > MAX_REACH * MAX_REACH) return;
         if (!hasMaceInHotbar(p)) return;
 
         hitCooldown = MIN_INTERVAL_TICKS;
+        p.displayClientMessage(Component.literal("HIT"), true);
         mc.gameMode.attack(p, target);          // MultiPlayerGameModeMixin swaps to mace and back
         p.swing(InteractionHand.MAIN_HAND);
         mc.gameMode.useItem(p, InteractionHand.MAIN_HAND); // resume the spear charge
