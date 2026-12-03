@@ -28,7 +28,37 @@ public class MaceSwapClient implements ClientModInitializer {
     /** Max distance (blocks) to the target at which the mod swaps and hits. Spear aim reaches ~5-6. */
     private static final double MAX_REACH = 6.0;
 
-    private static boolean loadedShown = false;
+    // Visual hold: the mace stays in the player's hand on screen for a few ticks,
+    // while the server has already been told to go back to the old slot.
+    private static final int HOLD_TICKS = 4;
+    private static int holdPrev = -1;
+    private static int holdMace = -1;
+    private static int holdTicks = 0;
+    private static boolean resumeSpear = false;
+
+    public static void beginHold(int prevSlot, int maceSlot) {
+        holdPrev = prevSlot;
+        holdMace = maceSlot;
+        holdTicks = HOLD_TICKS;
+    }
+
+    public static void endHold() {
+        if (holdPrev == -1) return;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer p = mc.player;
+        if (p != null && p.getInventory().getSelectedSlot() == holdMace) {
+            p.getInventory().setSelectedSlot(holdPrev);
+        }
+        boolean resume = resumeSpear;
+        resumeSpear = false;
+        holdPrev = -1;
+        holdMace = -1;
+        holdTicks = 0;
+        if (resume && p != null && mc.gameMode != null && mc.options.keyUse.isDown()
+                && isSpear(p.getMainHandItem())) {
+            mc.gameMode.useItem(p, InteractionHand.MAIN_HAND); // resume the spear charge
+        }
+    }
 
     private static KeyMapping toggleKey;
 
@@ -41,18 +71,13 @@ public class MaceSwapClient implements ClientModInitializer {
                 KeyMapping.Category.MISC));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (holdTicks > 0 && --holdTicks == 0) endHold();
             while (toggleKey.consumeClick()) {
                 enabled = !enabled;
                 if (client.player != null) {
                     client.player.displayClientMessage(
-                            Component.literal("Mace Swap: " + (enabled ? "ON" : "OFF")), true);
+                            Component.literal("Quick slot: " + (enabled ? "ON" : "OFF")), true);
                 }
-            }
-            if (client.player == null) {
-                loadedShown = false;
-            } else if (!loadedShown) {
-                loadedShown = true;
-                client.player.displayClientMessage(Component.literal("Mace Swap v1.3 loaded"), true);
             }
             spearChargeMaceHit(client);
         });
@@ -63,7 +88,7 @@ public class MaceSwapClient implements ClientModInitializer {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("_spear");
     }
 
-    private static boolean hasMaceInHotbar(LocalPlayer p) {
+    public static boolean hasMaceInHotbar(LocalPlayer p) {
         for (int i = 0; i < 9; i++) {
             if (p.getInventory().getItem(i).is(Items.MACE)) return true;
         }
@@ -89,9 +114,8 @@ public class MaceSwapClient implements ClientModInitializer {
         if (!hasMaceInHotbar(p)) return;
 
         hitCooldown = MIN_INTERVAL_TICKS;
-        p.displayClientMessage(Component.literal("HIT"), true);
         mc.gameMode.attack(p, target);          // MultiPlayerGameModeMixin swaps to mace and back
         p.swing(InteractionHand.MAIN_HAND);
-        mc.gameMode.useItem(p, InteractionHand.MAIN_HAND); // resume the spear charge
+        resumeSpear = true; // charge is resumed when the visual hold ends
     }
 }
